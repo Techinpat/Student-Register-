@@ -9,151 +9,103 @@ export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxLKM7uqaEAnUDjj4kNKNS6waZo08LfFkahyFBZ4Y09dmqRJWIWKJ-Qi4RM5eE20YU/exec';
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxLKM7uqaEAnUDjj4kNKNS6waZo08LfFkahyFBZ4Y09dmqRJWIWKJ-Qi4RM5eE20YU/exec';
 
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
+// ดักจับคำสั่ง fetch('/api/...') ทั้งหมดในเว็บแล้วส่งเข้า Google Apps Script
+const origFetch = window.fetch.bind(window);
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (url.includes('/api/')) {
+    try {
+      const method = (init?.method || 'GET').toUpperCase();
+      const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {};
+      const jsonHeaders = { 'Content-Type': 'application/json' };
 
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
-}
+      if (url.includes('/api/config') || url.includes('/api/settings/admission')) {
+        if (method === 'GET') {
+          const res = await origFetch(`${GAS_URL}?action=getConfig`);
+          const data = await res.json();
+          return new Response(JSON.stringify(url.includes('admission') ? data.admission : data), { status: 200, headers: jsonHeaders });
+        }
+        const payload = url.includes('admission') ? { action: 'saveConfig', admission: body } : { action: 'saveConfig', ...body };
+        const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
+      }
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
-  console.error('Database Error:', error);
-  throw new Error(error instanceof Error ? error.message : String(error));
-}
+      if (url.includes('/api/dashboard')) {
+        const res = await origFetch(`${GAS_URL}?action=dashboard`);
+        return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
+      }
 
-export async function testFirebaseConnection() {
-  console.log('✅ Connected to Google Sheets & Google Drive via Apps Script');
-}
+      if (url.includes('/api/registrations/auto-recover')) {
+        const reg = body.registration;
+        if (reg?.idCard || reg?.appId) {
+          const res = await origFetch(`${GAS_URL}?action=search&term=${encodeURIComponent(reg.appId || reg.idCard)}`);
+          const data = await res.json();
+          if (data.data) return new Response(JSON.stringify({ registration: data.data }), { status: 200, headers: jsonHeaders });
+        }
+        return new Response(JSON.stringify({ registration: reg || null }), { status: 200, headers: jsonHeaders });
+      }
 
-// --- Google Sheets & Google Drive CRUD Operations ---
+      if (url.includes('/api/register') || url.includes('/api/registrations')) {
+        if (method === 'GET') {
+          const res = await origFetch(`${GAS_URL}?action=list`);
+          const data = await res.json();
+          return new Response(JSON.stringify(data.data || []), { status: 200, headers: jsonHeaders });
+        }
+        if (method === 'POST') {
+          const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', data: body }) });
+          return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
+        }
+        if (method === 'DELETE') {
+          const appId = url.split('/').pop();
+          const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', appId }) });
+          return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
+        }
+      }
+      return new Response(JSON.stringify({ status: 'success' }), { status: 200, headers: jsonHeaders });
+    } catch (err) {
+      return new Response(JSON.stringify({ status: 'error', message: String(err) }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
+  }
+  return origFetch(input, init);
+};
+
+export enum OperationType { CREATE = 'create', UPDATE = 'update', DELETE = 'delete', LIST = 'list', GET = 'get', WRITE = 'write' }
+export interface FirestoreErrorInfo { error: string; operationType: OperationType; path: string | null; authInfo: any; }
+export function handleFirestoreError(error: unknown, _op: OperationType, _path: string | null): never { throw new Error(error instanceof Error ? error.message : String(error)); }
+export async function testFirebaseConnection() { console.log('✅ Connected to Google Sheets & Drive'); }
 
 export async function saveRegistrationToFirestore(reg: Registration): Promise<void> {
   if (!reg.appId) return;
-  try {
-    const cleanData: any = JSON.parse(JSON.stringify(reg));
-    delete cleanData.photoBase64;
-    delete cleanData.goodConductDocBase64;
-    delete cleanData.transcriptDocBase64;
-    delete cleanData.idCardDocBase64;
-    delete cleanData.houseRegDocBase64;
-    delete cleanData.parentIdCardDocBase64;
-    delete cleanData.sportsDocBase64;
-
-    const response = await fetch(GAS_WEB_APP_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: JSON.stringify({
-        action: 'save',
-        data: cleanData,
-      }),
-    });
-
-    const result = await response.json();
-    if (result.status === 'success') {
-      console.log(`✅ [Google Sheets/Drive] Registration ${reg.appId} saved successfully.`);
-    } else {
-      console.error(`❌ [Google Sheets Error]`, result.message);
-    }
-  } catch (error) {
-    console.error(`❌ [Network Error] Failed to save ${reg.appId}:`, error);
-  }
+  const clean: any = JSON.parse(JSON.stringify(reg));
+  ['photoBase64', 'goodConductDocBase64', 'transcriptDocBase64', 'idCardDocBase64', 'houseRegDocBase64', 'parentIdCardDocBase64', 'sportsDocBase64'].forEach(k => delete clean[k]);
+  await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', data: clean }) });
 }
 
 export async function fetchRegistrationsFromFirestore(): Promise<Registration[]> {
   try {
-    const response = await fetch(`${GAS_WEB_APP_URL}?action=list`);
-    const result = await response.json();
-    if (result.status === 'success' && Array.isArray(result.data)) {
-      console.log(`📥 [Google Sheets] Loaded ${result.data.length} registrations.`);
-      return result.data as Registration[];
-    }
-    return [];
-  } catch (error) {
-    console.error('❌ [Google Sheets Error] Failed to fetch registrations:', error);
-    return [];
-  }
+    const res = await origFetch(`${GAS_URL}?action=list`);
+    const data = await res.json();
+    return data.status === 'success' && Array.isArray(data.data) ? data.data : [];
+  } catch { return []; }
 }
 
-export async function fetchRegistrationByIdFromFirestore(searchTerm: string): Promise<Registration | null> {
-  if (!searchTerm) return null;
+export async function fetchRegistrationByIdFromFirestore(term: string): Promise<Registration | null> {
+  if (!term) return null;
   try {
-    const response = await fetch(`${GAS_WEB_APP_URL}?action=search&term=${encodeURIComponent(searchTerm.trim())}`);
-    const result = await response.json();
-    if (result.status === 'success' && result.data) {
-      return result.data as Registration;
-    }
-    return null;
-  } catch (error) {
-    console.error(`❌ [Google Sheets Error] Failed to search ${searchTerm}:`, error);
-    return null;
-  }
+    const res = await origFetch(`${GAS_URL}?action=search&term=${encodeURIComponent(term.trim())}`);
+    const data = await res.json();
+    return data.status === 'success' && data.data ? data.data : null;
+  } catch { return null; }
 }
 
 export async function updateRegistrationStatusInFirestore(appId: string, status: string, notes?: string): Promise<void> {
   if (!appId) return;
-  try {
-    const response = await fetch(GAS_WEB_APP_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: JSON.stringify({
-        action: 'updateStatus',
-        appId: appId.trim(),
-        status,
-        notes,
-      }),
-    });
-    const result = await response.json();
-    if (result.status === 'success') {
-      console.log(`✅ [Google Sheets] Updated status for ${appId} to ${status}`);
-    }
-  } catch (error) {
-    console.error(`❌ [Google Sheets Error] Failed to update status for ${appId}:`, error);
-  }
+  await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'updateStatus', appId: appId.trim(), status, notes }) });
 }
 
 export async function deleteRegistrationFromFirestore(appId: string): Promise<void> {
   if (!appId) return;
-  try {
-    const response = await fetch(GAS_WEB_APP_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: JSON.stringify({
-        action: 'delete',
-        appId: appId.trim(),
-      }),
-    });
-    const result = await response.json();
-    if (result.status === 'success') {
-      console.log(`🗑️ [Google Sheets] Deleted registration ${appId}`);
-    }
-  } catch (error) {
-    console.error(`❌ [Google Sheets Error] Failed to delete ${appId}:`, error);
-  }
+  await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', appId: appId.trim() }) });
 }
