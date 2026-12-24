@@ -114,7 +114,16 @@ async function hydrateServerRegAttachments(reg: any): Promise<Registration> {
   return hydrated as Registration;
 }
 
+let lastSyncTime = 0;
+const SYNC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cache cooldown to protect Firestore free tier quota
+
 async function syncAllFromFirestoreToLocal() {
+  const now = Date.now();
+  if (now - lastSyncTime < SYNC_COOLDOWN_MS) {
+    return; // Skip excessive sync calls to prevent quota exhaustion
+  }
+  lastSyncTime = now;
+
   try {
     const db = loadDB();
     let dbChanged = false;
