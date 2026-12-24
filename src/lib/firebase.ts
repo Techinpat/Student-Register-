@@ -4,7 +4,6 @@ import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Registration } from '../types';
 
-// คงค่า Export เดิมไว้เผื่อระบบล็อกอินแอดมิน (Google Auth) ยังเรียกใช้งาน
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
