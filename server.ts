@@ -10,7 +10,7 @@ import firebaseConfig from "./firebase-applet-config.json";
 import { Registration, Department, AdminUser, CustomField } from "./src/types";
 
 const firebaseApp = initializeApp(firebaseConfig);
-const firestoreDb = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+const firestoreDb = getFirestore(firebaseApp);
 
 async function saveRegToServerFirestore(reg: Registration, isNewSubmission = false) {
   if (!reg || !reg.appId) return;
@@ -207,8 +207,12 @@ async function syncAllFromFirestoreToLocal() {
       saveDB(db);
     }
     console.log(`🔄 [Startup Sync] Synced ${db.registrations.length} total registrations between Cloud Firestore & local DB.`);
-  } catch (err) {
-    console.error("[Startup Sync Error]:", err);
+  } catch (err: any) {
+    if (err?.message?.includes("Quota exceeded") || err?.message?.includes("quota") || err?.code === 8) {
+      console.warn("⚠️ Firestore quota limit reached. Running on local cached database.");
+    } else {
+      console.error("[Startup Sync Error]:", err?.message || err);
+    }
   }
 }
 
