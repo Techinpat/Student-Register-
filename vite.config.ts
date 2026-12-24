@@ -21,3 +21,10 @@ export default defineConfig(() => {
   };
 });
 base: '/Student-Register-/',
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  base: '/Student-Register-/', // <-- เพิ่มบรรทัดนี้
+})
