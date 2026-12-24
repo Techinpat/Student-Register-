@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    // Registrations collection and subcollections
+    match /registrations/{appId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+
+      match /extra/{docId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Admins collection
+    match /admins/{adminId} {
+      allow read, write: if true;
+    }
+
+    // System Settings
+    match /settings/{settingId} {
+      allow read, write: if true;
+    }
+
+    // Notification & Email Delivery Logs
+    match /notificationLogs/{logId} {
+      allow read, write: if true;
+    }
+  }
+}

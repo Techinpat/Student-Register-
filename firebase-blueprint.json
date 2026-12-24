@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "Registration": {
+      "title": "Registration",
+      "description": "Student admission application record",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "firstNameEn": { "type": "string" },
+        "lastNameEn": { "type": "string" },
+        "idCard": { "type": "string" },
+        "birthDate": { "type": "string" },
+        "gender": { "type": "string" },
+        "nationality": { "type": "string" },
+        "ethnicity": { "type": "string" },
+        "religion": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "oldSchool": { "type": "string" },
+        "gpa": { "type": "number" },
+        "academicYear": { "type": "string" },
+        "round": { "type": "string" },
+        "level": { "type": "string" },
+        "department": { "type": "string" },
+        "status": { "type": "string" },
+        "notes": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["appId", "firstName", "lastName", "level", "department"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Admin user profile and permissions",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" }
+      },
+      "required": ["email", "name", "role"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "System settings and configuration",
+      "type": "object",
+      "properties": {
+        "academicYears": { "type": "array" },
+        "activeRounds": { "type": "array" }
+      }
+    }
+  },
+  "firestore": {
+    "/registrations/{appId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Admission registration records"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Authorized administrator accounts"
+    },
+    "/settings/config": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "Global application configuration"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#b91c1c"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+    <filter id="shadowCol" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  
+  <!-- Outer Gold Border -->
+  <circle cx="100" cy="100" r="96" fill="url(#goldGrad)" filter="url(#shadowCol)"/>
+  <circle cx="100" cy="100" r="88" fill="#ffffff"/>
+  <circle cx="100" cy="100" r="84" fill="url(#redGrad)"/>
+  <circle cx="100" cy="100" r="62" fill="none" stroke="url(#goldGrad)" stroke-width="2"/>
+  
+  <!-- Curved Text Top -->
+  <path id="colTextTop" d="M 28 100 A 72 72 0 0 1 172 100" fill="none"/>
+  <text font-family="Sarabun, Sukhumvit Set, Thonburi, sans-serif" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">
+    <textPath href="#colTextTop" startOffset="50%">วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง</textPath>
+  </text>
+  
+  <!-- Curved Text Bottom -->
+  <path id="colTextBottom" d="M 168 100 A 68 68 0 0 1 32 100" fill="none"/>
+  <text font-family="Sarabun, Sukhumvit Set, Thonburi, sans-serif" font-size="8.5" font-weight="bold" fill="#fef08a" text-anchor="middle">
+    <textPath href="#colTextBottom" startOffset="50%">TAKSIN RAYONG COLLEGE</textPath>
+  </text>
+
+  <!-- Center Emblem: Gear + Flame of Wisdom -->
+  <g transform="translate(100,100)">
+    <!-- Gear (Vocational Tech) -->
+    <circle cx="0" cy="0" r="28" fill="none" stroke="url(#goldGrad)" stroke-width="8" stroke-dasharray="8 6"/>
+    <circle cx="0" cy="0" r="22" fill="#7f1d1d" stroke="url(#goldGrad)" stroke-width="2"/>
+    
+    <!-- Torch Base -->
+    <path d="M -8 18 L 8 18 L 4 28 L -4 28 Z" fill="url(#goldGrad)"/>
+    <path d="M -12 10 L 12 10 L 8 18 L -8 18 Z" fill="url(#goldGrad)"/>
+    
+    <!-- Flame -->
+    <path d="M 0 -22 C 10 -12, 12 -2, 0 8 C -12 -2, -10 -12, 0 -22 Z" fill="#f97316"/>
+    <path d="M 0 -18 C 6 -10, 8 -2, 0 4 C -8 -2, -6 -10, 0 -18 Z" fill="#fef08a"/>
+    <circle cx="0" cy="0" r="4" fill="#ffffff"/>
+  </g>
+</svg>
