@@ -11,9 +11,9 @@ export const googleProvider = new GoogleAuthProvider();
 
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxLKM7uqaEAnUDjj4kNKNS6waZo08LfFkahyFBZ4Y09dmqRJWIWKJ-Qi4RM5eE20YU/exec';
 
-// ดักจับคำสั่ง fetch('/api/...') ทั้งหมดในเว็บแล้วส่งเข้า Google Apps Script
 const origFetch = window.fetch.bind(window);
-window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   if (url.includes('/api/')) {
     try {
@@ -69,7 +69,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
   }
   return origFetch(input, init);
-};
+}
 
 export enum OperationType { CREATE = 'create', UPDATE = 'update', DELETE = 'delete', LIST = 'list', GET = 'get', WRITE = 'write' }
 export interface FirestoreErrorInfo { error: string; operationType: OperationType; path: string | null; authInfo: any; }

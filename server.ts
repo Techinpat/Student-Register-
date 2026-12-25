@@ -4,216 +4,18 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import nodemailer from "nodemailer";
-import { initializeApp } from "firebase/app";
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc } from "firebase/firestore";
-import firebaseConfig from "./firebase-applet-config.json";
 import { Registration, Department, AdminUser, CustomField } from "./src/types";
 
-const firebaseApp = initializeApp(firebaseConfig);
-const firestoreDb = getFirestore(firebaseApp);
-
-async function saveRegToServerFirestore(reg: Registration, isNewSubmission = false) {
-  if (!reg || !reg.appId) return;
-  try {
-    const cleanData: any = JSON.parse(JSON.stringify(reg));
-    delete cleanData.photoBase64;
-    delete cleanData.goodConductDocBase64;
-    delete cleanData.transcriptDocBase64;
-    delete cleanData.idCardDocBase64;
-    delete cleanData.houseRegDocBase64;
-    delete cleanData.parentIdCardDocBase64;
-    delete cleanData.sportsDocBase64;
-
-    // Zero-Overwrite Guard: If this is a new submission, verify that the target appId does not belong to a different person!
-    if (isNewSubmission) {
-      const existingSnap = await getDoc(doc(firestoreDb, "registrations", reg.appId));
-      if (existingSnap.exists()) {
-        const existingData = existingSnap.data();
-        if (existingData && existingData.idCard && existingData.idCard !== reg.idCard) {
-          // Collision detected! Assign a guaranteed unique fallback suffix
-          const randSuffix = Math.floor(1000 + Math.random() * 9000);
-          reg.appId = `${reg.appId}-${randSuffix}`;
-          cleanData.appId = reg.appId;
-        }
-      }
-    }
-
-    const docFields = [
-      "goodConductDocUrl",
-      "transcriptDocUrl",
-      "idCardDocUrl",
-      "houseRegDocUrl",
-      "parentIdCardDocUrl",
-      "sportsDocUrl",
-    ];
-
-    const byteSize = Buffer.byteLength(JSON.stringify(cleanData), "utf8");
-    if (byteSize > 750 * 1024) {
-      for (const f of docFields) {
-        if (cleanData[f] && String(cleanData[f]).length > 1000) {
-          const val = cleanData[f];
-          cleanData[f] = "__SPLIT_TO_ATTACHMENTS__";
-          await setDoc(doc(firestoreDb, "registrations", reg.appId, "extra", `file_${f}`), {
-            appId: reg.appId,
-            field: f,
-            data: val,
-          }, { merge: true });
-        }
-      }
-      cleanData.hasSplitAttachments = true;
-    }
-
-    // 1. Primary save under registrations/{appId}
-    await setDoc(doc(firestoreDb, "registrations", reg.appId), cleanData, { merge: true });
-
-    // 2. Redundant backup under registrations/{idCard}_{timestamp} sub-archive so no applicant data can ever be lost
-    if (cleanData.idCard) {
-      const backupDocId = `BY_IDCARD_${String(cleanData.idCard).replace(/[-\s]/g, "")}`;
-      await setDoc(doc(firestoreDb, "registrations", reg.appId, "extra", backupDocId), {
-        appId: reg.appId,
-        idCard: cleanData.idCard,
-        firstName: cleanData.firstName,
-        lastName: cleanData.lastName,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-    }
-  } catch (err) {
-    console.error(`[Server Firestore Error] Failed to save ${reg.appId}:`, err);
-  }
+async function saveRegToServerFirestore(_reg: Registration, _isNewSubmission = false) {
+  return;
 }
 
 async function hydrateServerRegAttachments(reg: any): Promise<Registration> {
-  if (!reg || !reg.hasSplitAttachments || !reg.appId) return reg as Registration;
-  const docFields = [
-    "goodConductDocUrl",
-    "transcriptDocUrl",
-    "idCardDocUrl",
-    "houseRegDocUrl",
-    "parentIdCardDocUrl",
-    "sportsDocUrl",
-  ];
-  const hydrated: any = { ...reg };
-  try {
-    // Check legacy combined doc
-    const legacySnap = await getDoc(doc(firestoreDb, "registrations", reg.appId, "extra", "attachments"));
-    if (legacySnap.exists()) {
-      Object.assign(hydrated, legacySnap.data());
-    }
-    // Check per-field split docs
-    for (const f of docFields) {
-      if (hydrated[f] === "__SPLIT_TO_ATTACHMENTS__") {
-        const fSnap = await getDoc(doc(firestoreDb, "registrations", reg.appId, "extra", `file_${f}`));
-        if (fSnap.exists() && fSnap.data()?.data) {
-          hydrated[f] = fSnap.data().data;
-        }
-      }
-    }
-  } catch (e) {
-    console.warn(`Could not hydrate attachments for ${reg.appId}:`, e);
-  }
-  return hydrated as Registration;
+  return reg as Registration;
 }
 
-let lastSyncTime = 0;
-const SYNC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cache cooldown to protect Firestore free tier quota
-
 async function syncAllFromFirestoreToLocal() {
-  const now = Date.now();
-  if (now - lastSyncTime < SYNC_COOLDOWN_MS) {
-    return; // Skip excessive sync calls to prevent quota exhaustion
-  }
-  lastSyncTime = now;
-
-  try {
-    const db = loadDB();
-    let dbChanged = false;
-
-    // 1. Sync SMTP & Notification settings from Firestore
-    try {
-      const smtpSnap = await getDoc(doc(firestoreDb, "settings", "smtpConfig"));
-      if (smtpSnap.exists()) {
-        db.smtpConfig = { ...db.smtpConfig, ...smtpSnap.data() };
-        dbChanged = true;
-      }
-      const logsSnap = await getDoc(doc(firestoreDb, "settings", "notificationLogs"));
-      if (logsSnap.exists() && Array.isArray(logsSnap.data()?.logs)) {
-        const existingIds = new Set((db.notificationLogs || []).map((l: any) => l.id));
-        const mergedLogs = [...(db.notificationLogs || [])];
-        for (const log of logsSnap.data().logs) {
-          if (log && log.id && !existingIds.has(log.id)) {
-            mergedLogs.push(log);
-            existingIds.add(log.id);
-          }
-        }
-        mergedLogs.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-        db.notificationLogs = mergedLogs.slice(0, 200);
-        dbChanged = true;
-      }
-
-      // Sync Admission Round Configuration
-      const admissionSnap = await getDoc(doc(firestoreDb, "settings", "admissionConfig"));
-      if (admissionSnap.exists()) {
-        db.admissionConfig = { ...(db.admissionConfig || DEFAULT_ADMISSION_CONFIG), ...admissionSnap.data() };
-        dbChanged = true;
-      } else {
-        await setDoc(doc(firestoreDb, "settings", "admissionConfig"), db.admissionConfig || DEFAULT_ADMISSION_CONFIG, { merge: true });
-      }
-
-      // Sync Social Channels Configuration (LINE OA & Facebook Messenger)
-      const socialSnap = await getDoc(doc(firestoreDb, "settings", "socialChannels"));
-      if (socialSnap.exists()) {
-        db.socialChannels = { ...(db.socialChannels || DEFAULT_SOCIAL_CHANNELS), ...socialSnap.data() };
-        dbChanged = true;
-      } else {
-        await setDoc(doc(firestoreDb, "settings", "socialChannels"), db.socialChannels || DEFAULT_SOCIAL_CHANNELS, { merge: true });
-      }
-    } catch (sErr) {
-      console.warn("Could not sync settings from Firestore:", sErr);
-    }
-
-    // 2. Sync Registrations between Firestore and Local DB (Bidirectional)
-    const snap = await getDocs(collection(firestoreDb, "registrations"));
-    const firestoreAppIds = new Set<string>();
-    const map = new Map<string, Registration>();
-    db.registrations.forEach((r: Registration) => {
-      if (r.appId) map.set(r.appId, r);
-    });
-    if (!snap.empty) {
-      const docs: any[] = [];
-      snap.forEach((d) => {
-        const data = d.data();
-        if (data && data.appId) {
-          firestoreAppIds.add(data.appId);
-          docs.push(data);
-        }
-      });
-      for (const raw of docs) {
-        if (raw && raw.appId) {
-          const hydrated = await hydrateServerRegAttachments(raw);
-          map.set(hydrated.appId, hydrated);
-        }
-      }
-      db.registrations = Array.from(map.values());
-      dbChanged = true;
-    }
-    // Push any local/restored registrations that are not yet in Firestore
-    for (const reg of db.registrations) {
-      if (reg && reg.appId && !firestoreAppIds.has(reg.appId)) {
-        await saveRegToServerFirestore(reg, false);
-      }
-    }
-
-    if (dbChanged) {
-      saveDB(db);
-    }
-    console.log(`🔄 [Startup Sync] Synced ${db.registrations.length} total registrations between Cloud Firestore & local DB.`);
-  } catch (err: any) {
-    if (err?.message?.includes("Quota exceeded") || err?.message?.includes("quota") || err?.code === 8) {
-      console.warn("⚠️ Firestore quota limit reached. Running on local cached database.");
-    } else {
-      console.error("[Startup Sync Error]:", err?.message || err);
-    }
-  }
+  return;
 }
 
 const app = express();
@@ -1266,11 +1068,6 @@ app.post("/api/smtp-config", async (req, res) => {
   };
   
   saveDB(db);
-  try {
-    await setDoc(doc(firestoreDb, "settings", "smtpConfig"), db.smtpConfig, { merge: true });
-  } catch (e) {
-    console.warn("Could not save smtpConfig to Firestore:", e);
-  }
   res.json({ success: true, smtpConfig: db.smtpConfig });
 });
 
@@ -1293,11 +1090,6 @@ app.post("/api/settings/admission", async (req, res) => {
     updatedAt: new Date().toISOString(),
   };
   saveDB(db);
-  try {
-    await setDoc(doc(firestoreDb, "settings", "admissionConfig"), db.admissionConfig, { merge: true });
-  } catch (e) {
-    console.warn("Could not sync admissionConfig to Firestore:", e);
-  }
   res.json({
     success: true,
     admissionConfig: db.admissionConfig,
@@ -1323,11 +1115,6 @@ app.post("/api/settings/social-channels", async (req, res) => {
     updatedAt: new Date().toISOString(),
   };
   saveDB(db);
-  try {
-    await setDoc(doc(firestoreDb, "settings", "socialChannels"), db.socialChannels, { merge: true });
-  } catch (e) {
-    console.warn("Could not sync socialChannels to Firestore:", e);
-  }
   res.json({
     success: true,
     socialChannels: db.socialChannels,
@@ -1400,11 +1187,7 @@ app.post("/api/telegram/config", async (req, res) => {
   };
   db.socialChannels.updatedAt = new Date().toISOString();
   saveDB(db);
-  try {
-    await setDoc(doc(firestoreDb, "settings", "socialChannels"), db.socialChannels, { merge: true });
-  } catch (e) {
-    console.warn("Could not sync telegram config to Firestore:", e);
-  }
+
   res.json({
     success: true,
     config: db.socialChannels.telegram,
@@ -1499,11 +1282,7 @@ app.post("/api/telegram/set-webhook", async (req, res) => {
       db.socialChannels.telegram.webhookActive = true;
       db.socialChannels.telegram.webhookUrl = targetWebhook;
       saveDB(db);
-      try {
-        await setDoc(doc(firestoreDb, "settings", "socialChannels"), db.socialChannels, { merge: true });
-      } catch (e) {
-        console.warn("Could not sync to Firestore:", e);
-      }
+
     }
 
     return res.json({
@@ -1700,11 +1479,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
         };
         db.callbackQueue = [newCallback, ...(db.callbackQueue || [])];
         saveDB(db);
-        try {
-          await setDoc(doc(firestoreDb, "callbacks", newCallback.id), newCallback);
-        } catch (e) {
-          console.warn("Could not sync callback to Firestore:", e);
-        }
+
 
         const confirmMsg = `✅ <b>บันทึกคำขอให้ติดต่อกลับเรียบร้อยแล้วครับ!</b>\n\n👤 <b>ผู้ติดต่อ:</b> ${senderName}\n📞 <b>เบอร์โทร:</b> <code>${phone}</code>\n🔖 <b>รหัสคิวงาน:</b> <code>${newCallback.id}</code>\n\nระบบได้ส่งการแจ้งเตือนไปยังอาจารย์ฝ่ายแนะแนวและรับสมัครแล้วครับ อาจารย์จะโทรติดต่อกลับโดยเร็วที่สุดครับ 🙏`;
         await sendTelegramMessage(token, chatId, confirmMsg, persistentMenuMarkup);
@@ -1746,11 +1521,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
       };
       db.callbackQueue = [newCallback, ...(db.callbackQueue || [])];
       saveDB(db);
-      try {
-        await setDoc(doc(firestoreDb, "callbacks", newCallback.id), newCallback);
-      } catch (e) {
-        console.warn("Could not sync callback to Firestore:", e);
-      }
+
 
       const confirmMsg = `✅ <b>บันทึกข้อมูลเรียบร้อยแล้วครับ!</b>\n\nอาจารย์ฝ่ายรับสมัครได้รับเบอร์โทร <code>${phone}</code> ของคุณ ${senderName} เรียบร้อยแล้ว และจะติดต่อกลับเพื่อให้คำปรึกษาเรื่องการสมัครเรียนโดยเร็วที่สุดครับ 🙏`;
       await sendTelegramMessage(token, chatId, confirmMsg, persistentMenuMarkup);
@@ -2116,11 +1887,7 @@ app.delete("/api/registrations/:appId", async (req, res) => {
     db.registrations.splice(regIndex, 1);
     saveDB(db);
   }
-  try {
-    await deleteDoc(doc(firestoreDb, "registrations", appId));
-  } catch (e) {
-    console.error("Failed to delete from Firestore:", e);
-  }
+
   res.json({ success: true, message: "ลบข้อมูลใบสมัครสำเร็จแล้ว", deletedAppId: appId });
 });
 
@@ -2185,10 +1952,6 @@ async function recordNotificationLog(logEntry: any) {
     db.notificationLogs.unshift(logEntry);
     db.notificationLogs = db.notificationLogs.slice(0, 200);
     saveDB(db);
-    await setDoc(doc(firestoreDb, "settings", "notificationLogs"), {
-      logs: db.notificationLogs,
-      updatedAt: new Date().toISOString(),
-    }, { merge: true });
   } catch (e) {
     console.warn("Could not save notification log:", e);
   }
