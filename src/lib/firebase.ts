@@ -11,7 +11,24 @@ export const googleProvider = new GoogleAuthProvider();
 
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxLKM7uqaEAnUDjj4kNKNS6waZo08LfFkahyFBZ4Y09dmqRJWIWKJ-Qi4RM5eE20YU/exec';
 
-const origFetch = window.fetch.bind(window);
+const origFetch = typeof window !== 'undefined' && window.fetch ? window.fetch.bind(window) : fetch;
+
+async function fetchWithTimeout(resource: RequestInfo | URL, options: RequestInit & { timeout?: number } = {}): Promise<Response> {
+  const { timeout = 30000, ...rest } = options;
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await origFetch(resource, {
+      ...rest,
+      signal: controller.signal,
+    });
+    clearTimeout(id);
+    return response;
+  } catch (error) {
+    clearTimeout(id);
+    throw error;
+  }
+}
 
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -23,24 +40,24 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 
       if (url.includes('/api/config') || url.includes('/api/settings/admission')) {
         if (method === 'GET') {
-          const res = await origFetch(`${GAS_URL}?action=getConfig`);
+          const res = await fetchWithTimeout(`${GAS_URL}?action=getConfig`);
           const data = await res.json();
           return new Response(JSON.stringify(url.includes('admission') ? data.admission : data), { status: 200, headers: jsonHeaders });
         }
         const payload = url.includes('admission') ? { action: 'saveConfig', admission: body } : { action: 'saveConfig', ...body };
-        const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        const res = await fetchWithTimeout(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
       }
 
       if (url.includes('/api/dashboard')) {
-        const res = await origFetch(`${GAS_URL}?action=dashboard`);
+        const res = await fetchWithTimeout(`${GAS_URL}?action=dashboard`);
         return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
       }
 
       if (url.includes('/api/registrations/auto-recover')) {
         const reg = body.registration;
         if (reg?.idCard || reg?.appId) {
-          const res = await origFetch(`${GAS_URL}?action=search&term=${encodeURIComponent(reg.appId || reg.idCard)}`);
+          const res = await fetchWithTimeout(`${GAS_URL}?action=search&term=${encodeURIComponent(reg.appId || reg.idCard)}`);
           const data = await res.json();
           if (data.data) return new Response(JSON.stringify({ registration: data.data }), { status: 200, headers: jsonHeaders });
         }
@@ -49,17 +66,17 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 
       if (url.includes('/api/register') || url.includes('/api/registrations')) {
         if (method === 'GET') {
-          const res = await origFetch(`${GAS_URL}?action=list`);
+          const res = await fetchWithTimeout(`${GAS_URL}?action=list`);
           const data = await res.json();
           return new Response(JSON.stringify(data.data || []), { status: 200, headers: jsonHeaders });
         }
         if (method === 'POST') {
-          const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', data: body }) });
+          const res = await fetchWithTimeout(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'save', data: body }) });
           return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
         }
         if (method === 'DELETE') {
           const appId = url.split('/').pop();
-          const res = await origFetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', appId }) });
+          const res = await fetchWithTimeout(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', appId }) });
           return new Response(JSON.stringify(await res.json()), { status: 200, headers: jsonHeaders });
         }
       }
