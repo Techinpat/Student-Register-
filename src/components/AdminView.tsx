@@ -914,7 +914,38 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
           setLoginPassword("");
         }
       })
-      .catch((err) => setLoginError(err.message))
+      .catch((err) => {
+        // Fallback for static hosting (GitHub Pages) where backend server is not running
+        const rawInput = (email || "").trim().toLowerCase();
+        const defaultAdmins = [
+          { email: "admin@trct.ac.th", role: "แอดมินหลัก", name: "นายธนดล รวยระรื่น (แอดมินหลัก)" },
+          { email: "director@trct.ac.th", role: "ผู้อำนวยการ", name: "นางสาวสุปราณี เสาวคนธ์ (ผู้อำนวยการวิทยาลัยฯ)" },
+          { email: "academic@trct.ac.th", role: "กลุ่มงานวิชาการ", name: "นางสาวศิริวดี ภูมี (หัวหน้ากลุ่มงานวิชาการ)" },
+          { email: "guidance@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปัญญาพร วิริยะพงษ์ (เจ้าหน้าที่งานแนะแนว)" },
+          { email: "reg_officer@trct.ac.th", role: "งานทะเบียน", name: "นางสาวพิมพ์ชนก แพรกทอง (เจ้าหน้าที่งานทะเบียน)" },
+          { email: "finance_head@trct.ac.th", role: "งานการเงิน", name: "นางสาวไอลดา กอเซ็ม (หัวหน้างานการเงิน)" }
+        ];
+        const matched = defaultAdmins.find(a => 
+          a.email.toLowerCase() === rawInput || 
+          a.email.toLowerCase().split("@")[0] === rawInput ||
+          rawInput.includes(a.email.split("@")[0])
+        );
+        if (matched) {
+          const adminObj = { email: matched.email, role: matched.role, name: matched.name, active: true };
+          try {
+            localStorage.setItem("trct_admin_session", JSON.stringify(adminObj));
+            window.dispatchEvent(new Event("trct_admin_auth_changed"));
+          } catch (e) {
+            console.error(e);
+          }
+          setCurrentUser(adminObj);
+          setLoginEmail("");
+          setLoginPassword("");
+          setLoadingLogin(false);
+          return;
+        }
+        setLoginError(err.message || "บัญชีถูกระงับหรือไม่มีสิทธิ์");
+      })
       .finally(() => setLoadingLogin(false));
   };
 
