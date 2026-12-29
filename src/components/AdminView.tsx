@@ -2002,7 +2002,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                 <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-2">
                   <div className="text-slate-400 text-xs font-bold">ผู้สมัครสะสมทั้งหมด</div>
                   <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                    {registrations.length || dashboardData.total}
+                    {registrations.length || d.total}
                   </div>
                   <div className="text-[11px] text-slate-500 font-semibold">
                     (ผู้สมัครไม่ซ้ำเลขบัตร {new Set(registrations.map((r) => String(r.idCard || "").trim()).filter(Boolean)).size} คน)
@@ -2011,26 +2011,26 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                 <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-5 shadow-sm space-y-2 text-emerald-800">
                   <div className="text-emerald-700/80 text-xs font-bold">มอบตัว / ผ่านการคัดเลือก</div>
                   <div className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {(dashboardData.byStatus?.["มอบตัวแล้ว"] || 0) + (dashboardData.byStatus?.["ผ่านการตรวจสอบ"] || 0) + (dashboardData.byStatus?.["ผู้มีสิทธิ์สอบสัมภาษณ์"] || 0) + (dashboardData.byStatus?.["มีสิทธิ์รายงานตัว/มอบตัว"] || 0)}
+                    {(d.byStatus?.["มอบตัวแล้ว"] || 0) + (d.byStatus?.["ผ่านการตรวจสอบ"] || 0) + (d.byStatus?.["ผู้มีสิทธิ์สอบสัมภาษณ์"] || 0) + (d.byStatus?.["มีสิทธิ์รายงานตัว/มอบตัว"] || 0)}
                   </div>
                   <div className="text-[11px] text-emerald-700/80 font-semibold">
-                    มอบตัวแล้ว {dashboardData.byStatus?.["มอบตัวแล้ว"] || 0} · ผ่านเกณฑ์ {(dashboardData.byStatus?.["ผ่านการตรวจสอบ"] || 0) + (dashboardData.byStatus?.["ผู้มีสิทธิ์สอบสัมภาษณ์"] || 0)}
+                    มอบตัวแล้ว {d.byStatus?.["มอบตัวแล้ว"] || 0} · ผ่านเกณฑ์ {(d.byStatus?.["ผ่านการตรวจสอบ"] || 0) + (d.byStatus?.["ผู้มีสิทธิ์สอบสัมภาษณ์"] || 0)}
                   </div>
                 </div>
                 <div className="bg-amber-50 border border-amber-100 rounded-2xl p-5 shadow-sm space-y-2 text-amber-800">
                   <div className="text-amber-700/80 text-xs font-bold">รอตรวจสอบ / รอเอกสาร</div>
                   <div className="text-2xl sm:text-3xl font-black tracking-tight">
-                    {(dashboardData.byStatus?.["รอตรวจสอบ"] || 0) + (dashboardData.byStatus?.["รอเอกสาร"] || 0)}
+                    {(d.byStatus?.["รอตรวจสอบ"] || 0) + (d.byStatus?.["รอเอกสาร"] || 0)}
                   </div>
                   <div className="text-[11px] text-amber-700/80 font-semibold">
-                    รอตรวจ {dashboardData.byStatus?.["รอตรวจสอบ"] || 0} · รอเอกสาร {dashboardData.byStatus?.["รอเอกสาร"] || 0}
+                    รอตรวจ {d.byStatus?.["รอตรวจสอบ"] || 0} · รอเอกสาร {d.byStatus?.["รอเอกสาร"] || 0}
                   </div>
                 </div>
                 <div className="bg-blue-50 border border-blue-100 rounded-2xl p-5 shadow-sm space-y-2 text-blue-800">
                   <div className="text-blue-700/80 text-xs font-bold">เกรดเฉลี่ยสะสมเฉลี่ย (GPAX)</div>
-                  <div className="text-2xl sm:text-3xl font-black tracking-tight">{dashboardData.avgGpa}</div>
+                  <div className="text-2xl sm:text-3xl font-black tracking-tight">{d.avgGpa}</div>
                   <div className="text-[11px] text-blue-700/80 font-semibold">
-                    ปวช. {dashboardData.byLevel?.["ปวช."] || 0} ใบ · ปวส. {dashboardData.byLevel?.["ปวส."] || 0} ใบ
+                    ปวช. {d.byLevel?.["ปวช."] || 0} ใบ · ปวส. {d.byLevel?.["ปวส."] || 0} ใบ
                   </div>
                 </div>
               </div>
@@ -2040,8 +2040,8 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                 <div className="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-4">
                   <h5 className="font-extrabold text-slate-900 text-sm">📈 สัดส่วนผู้สมัครรายสาขาวิชา (ปวช. / ปวส.)</h5>
                   <div className="space-y-3">
-                    {Object.entries(dashboardData.byDept || {}).map(([dept, count]: any) => {
-                      const percentage = dashboardData.total ? Math.round((count / dashboardData.total) * 100) : 0;
+                    {Object.entries(d.byDept || {}).map(([dept, count]: any) => {
+                      const percentage = d.total ? Math.round((count / d.total) * 100) : 0;
                       return (
                         <div key={dept} className="space-y-1">
                           <div className="flex justify-between text-xs font-semibold text-slate-600">
@@ -2063,8 +2063,8 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                     <p className="text-xs text-slate-400">จำนวนแบ่งตามเกรดเฉลี่ย ปพ.1</p>
                   </div>
                   <div className="space-y-3 pt-4">
-                    {Object.entries(dashboardData.gpaRanges || {}).map(([range, count]: any) => {
-                      const percentage = dashboardData.total ? Math.round((count / dashboardData.total) * 100) : 0;
+                    {Object.entries(d.gpaRanges || {}).map(([range, count]: any) => {
+                      const percentage = d.total ? Math.round((count / d.total) * 100) : 0;
                       return (
                         <div key={range} className="flex items-center gap-4 text-xs font-semibold">
                           <span className="w-20 text-slate-500 font-mono">{range}</span>
@@ -2103,7 +2103,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {dashboardData.recent?.map((item: any) => (
+                      {d.recent?.map((item: any) => (
                         <tr key={item.appId} className="text-slate-600">
                           <td className="py-2.5 font-bold font-mono text-slate-900">{item.appId}</td>
                           <td className="py-2.5 font-semibold">{item.name}</td>
