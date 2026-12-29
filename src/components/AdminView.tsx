@@ -72,6 +72,35 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [loadingData, setLoadingData] = useState(false);
 
+  const computedDashboard = dashboardData || {
+    total: registrations.length,
+    byDept: registrations.reduce((acc: any, r: any) => {
+      const dept = r.department || r.major || 'ไม่ระบุ';
+      acc[dept] = (acc[dept] || 0) + 1;
+      return acc;
+    }, {}),
+    byLevel: registrations.reduce((acc: any, r: any) => {
+      if (r.level) acc[r.level] = (acc[r.level] || 0) + 1;
+      return acc;
+    }, { 'ปวช.': 0, 'ปวส.': 0 }),
+    byStatus: registrations.reduce((acc: any, r: any) => {
+      const st = r.status || 'รอตรวจสอบ';
+      acc[st] = (acc[st] || 0) + 1;
+      return acc;
+    }, {}),
+    avgGpa: registrations.length > 0 ? (registrations.reduce((sum, r) => sum + (parseFloat(r.gpa) || 0), 0) / registrations.length).toFixed(2) : '0.00',
+    gpaRanges: { '< 2.00': 0, '2.00 - 2.49': 0, '2.50 - 2.99': 0, '3.00 - 3.49': 0, '3.50 - 4.00': 0 },
+    recent: registrations.slice(0, 10).map(r => ({
+      appId: r.appId,
+      name: `${r.firstName || ''} ${r.lastName || ''}`.trim(),
+      level: r.level,
+      dept: r.department || r.major,
+      createdAt: r.createdAt,
+      status: r.status
+    }))
+  };
+  const d = computedDashboard;
+
   const [filters, setFilters] = useState({
     round: "",
     level: "",
@@ -1936,7 +1965,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
         {/* Dynamic Workspace Panel */}
         <div className="lg:col-span-3 space-y-6">
           {/* TAB 1: DASHBOARD */}
-          {activeTab === "dashboard" && dashboardData && (
+          {activeTab === "dashboard" && (
             <div className="space-y-6" id="panel_dashboard">
               {/* Active Admission Round Status Banner */}
               <div className="bg-gradient-to-r from-slate-900 to-blue-950 text-white rounded-2xl p-5 shadow-sm border border-emerald-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
