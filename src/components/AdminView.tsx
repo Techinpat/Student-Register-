@@ -880,6 +880,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
   const handleQuickLogin = (email: string, password?: string) => {
     setLoadingLogin(true);
     setLoginError(null);
+    let isBackendAuthError = false;
     fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -889,6 +890,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
         const contentType = res.headers.get("content-type");
         if (!res.ok) {
           if (contentType && contentType.includes("application/json")) {
+            isBackendAuthError = true;
             return res.json().then(errData => {
               throw new Error(errData.error || "สิทธิ์การเข้าถึงถูกปฏิเสธ");
             });
@@ -915,36 +917,68 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
         }
       })
       .catch((err) => {
-        // Fallback for static hosting (GitHub Pages) where backend server is not running
-        const rawInput = (email || "").trim().toLowerCase();
-        const defaultAdmins = [
-          { email: "admin@trct.ac.th", role: "แอดมินหลัก", name: "นายธนดล รวยระรื่น (แอดมินหลัก)" },
-          { email: "director@trct.ac.th", role: "ผู้อำนวยการ", name: "นางสาวสุปราณี เสาวคนธ์ (ผู้อำนวยการวิทยาลัยฯ)" },
-          { email: "academic@trct.ac.th", role: "กลุ่มงานวิชาการ", name: "นางสาวศิริวดี ภูมี (หัวหน้ากลุ่มงานวิชาการ)" },
-          { email: "guidance@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปัญญาพร วิริยะพงษ์ (เจ้าหน้าที่งานแนะแนว)" },
-          { email: "reg_officer@trct.ac.th", role: "งานทะเบียน", name: "นางสาวพิมพ์ชนก แพรกทอง (เจ้าหน้าที่งานทะเบียน)" },
-          { email: "finance_head@trct.ac.th", role: "งานการเงิน", name: "นางสาวไอลดา กอเซ็ม (หัวหน้างานการเงิน)" }
-        ];
-        const matched = defaultAdmins.find(a => 
-          a.email.toLowerCase() === rawInput || 
-          a.email.toLowerCase().split("@")[0] === rawInput ||
-          rawInput.includes(a.email.split("@")[0])
-        );
-        if (matched) {
-          const adminObj = { email: matched.email, role: matched.role, name: matched.name, active: true };
-          try {
-            localStorage.setItem("trct_admin_session", JSON.stringify(adminObj));
-            window.dispatchEvent(new Event("trct_admin_auth_changed"));
-          } catch (e) {
-            console.error(e);
-          }
-          setCurrentUser(adminObj);
-          setLoginEmail("");
-          setLoginPassword("");
-          setLoadingLogin(false);
+        if (isBackendAuthError) {
+          setLoginError(err.message || "สิทธิ์การเข้าถึงถูกปฏิเสธ");
           return;
         }
-        setLoginError(err.message || "บัญชีถูกระงับหรือไม่มีสิทธิ์");
+        // Fallback for static hosting (GitHub Pages) where backend server is not running
+        const rawInput = (email || "").trim().toLowerCase();
+        const fullEmailInput = rawInput.includes("@") ? rawInput : `${rawInput}@trct.ac.th`;
+        const userPass = (password || "").trim();
+        const defaultAdmins = [
+          { email: "admin@trct.ac.th", role: "แอดมินหลัก", name: "นายธนดล รวยระรื่น (แอดมินหลัก)", password: "trct_admin" },
+          { email: "director@trct.ac.th", role: "ผู้อำนวยการ", name: "นางสาวสุปราณี เสาวคนธ์ (ผู้อำนวยการวิทยาลัยฯ)", password: "trct_director" },
+          { email: "deputy@trct.ac.th", role: "รองผู้อำนวยการ", name: "นายสุชาติ หมอยาดี (รองผู้อำนวยการ)", password: "trct_deputy" },
+          { email: "vice_director@trct.ac.th", role: "รองผู้อำนวยการ", name: "นายสุชาติ หมอยาดี (รองผู้อำนวยการ)", password: "trct_vdirector" },
+          { email: "academic@trct.ac.th", role: "กลุ่มงานวิชาการ", name: "นางสาวศิริวดี ภูมี (หัวหน้ากลุ่มงานวิชาการ)", password: "trct_academic" },
+          { email: "student_affairs@trct.ac.th", role: "กลุ่มงานพัฒนานักเรียน นักศึกษา", name: "นางสาวกัญญลักษณ์ ขอบอรัญเลิศสิน (หัวหน้ากลุ่มงานพัฒนาฯ)", password: "trct_student" },
+          { email: "student_dev@trct.ac.th", role: "กลุ่มงานพัฒนานักเรียน นักศึกษา", name: "นางสาวกัญญลักษณ์ ขอบอรัญเลิศสิน (หัวหน้างานพัฒนานักเรียนฯ)", password: "trct_sdev" },
+          { email: "resource@trct.ac.th", role: "กลุ่มงานบริหารทรัพยากร", name: "นางสาวธนพร สิงห์เสนา (หัวหน้ากลุ่มงานบริหารทรัพยากร)", password: "trct_resource" },
+          { email: "planning@trct.ac.th", role: "กลุ่มงานแผนงานและงบประมาณ", name: "นายเตชินทร์พัฒน์ แสงประจักร (หัวหน้ากลุ่มงานแผนงานฯ)", password: "trct_planning" },
+          { email: "strategy@trct.ac.th", role: "กลุ่มงานกลยุทธ์และความร่วมมือ", name: "นางสาวภัคธินันท์ ฉัตรสิริสันต์ (หัวหน้ากลุ่มงานกลยุทธ์ฯ)", password: "trct_strategy" },
+          { email: "guidance@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปัญญาพร วิริยะพงษ์ (เจ้าหน้าที่งานแนะแนว)", password: "trct_guidance" },
+          { email: "guidance_officer@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปัญญาพร วิริยะพงษ์ (เจ้าหน้าที่งานแนะแนว)", password: "trct_guidance2" },
+          { email: "panyaporn@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปัญญาพร วิริยะพงษ์ (เจ้าหน้าที่งานแนะแนว)", password: "trct_panyaporn" },
+          { email: "piyamas@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปิยมาศ ธรรมหลวง (ผู้ช่วยเจ้าหน้าที่แนะแนว)", password: "trct_piyamas" },
+          { email: "guidance_assistant@trct.ac.th", role: "งานแนะแนว", name: "นางสาวปิยมาศ ธรรมหลวง (ผู้ช่วยเจ้าหน้าที่แนะแนว)", password: "trct_assistant" },
+          { email: "patiphan@trct.ac.th", role: "งานทะเบียน", name: "นายปฏิภาณ สิงห์เขต (เจ้าหน้าที่งานทะเบียน)", password: "trct_patiphan" },
+          { email: "reg_guidance@trct.ac.th", role: "งานทะเบียน", name: "นายปฏิภาณ สิงห์เขต (เจ้าหน้าที่งานทะเบียน)", password: "trct_regguidance" },
+          { email: "pimchanok@trct.ac.th", role: "งานทะเบียน", name: "นางสาวพิมพ์ชนก แพรกทอง (เจ้าหน้าที่งานทะเบียน)", password: "trct_pimchanok" },
+          { email: "reg_officer@trct.ac.th", role: "งานทะเบียน", name: "นางสาวพิมพ์ชนก แพรกทอง (เจ้าหน้าที่งานทะเบียน)", password: "trct_reg" },
+          { email: "ailada@trct.ac.th", role: "งานการเงิน", name: "นางสาวไอลดา กอเซ็ม (หัวหน้างานการเงิน)", password: "trct_ailada" },
+          { email: "finance_head@trct.ac.th", role: "งานการเงิน", name: "นางสาวไอลดา กอเซ็ม (หัวหน้างานการเงิน)", password: "trct_finhead" },
+          { email: "phakaporn@trct.ac.th", role: "งานการเงิน", name: "นางสาวภคพร บุญระยอง (เจ้าหน้าที่การเงิน)", password: "trct_phakaporn" },
+          { email: "finance_officer@trct.ac.th", role: "งานการเงิน", name: "นางสาวภคพร บุญระยอง (เจ้าหน้าที่การเงิน)", password: "trct_finance" }
+        ];
+        const matched = defaultAdmins.find(a =>
+          a.email.toLowerCase() === fullEmailInput ||
+          a.email.toLowerCase() === rawInput ||
+          a.email.toLowerCase().split("@")[0] === rawInput
+        );
+        if (!matched) {
+          setLoginError("ไม่พบบัญชีผู้ใช้นี้ในระบบ กรุณาตรวจสอบชื่อผู้ใช้หรืออีเมล");
+          return;
+        }
+        if (!userPass || userPass.toLowerCase() !== matched.password.toLowerCase()) {
+          setLoginError("รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบรหัสผ่านอีกครั้ง");
+          return;
+        }
+        const adminObj: AdminUser = {
+          email: matched.email,
+          role: matched.role,
+          name: matched.name,
+          active: true,
+          createdAt: new Date().toISOString()
+        };
+        try {
+          localStorage.setItem("trct_admin_session", JSON.stringify(adminObj));
+          window.dispatchEvent(new Event("trct_admin_auth_changed"));
+        } catch (e) {
+          console.error(e);
+        }
+        setCurrentUser(adminObj);
+        setLoginEmail("");
+        setLoginPassword("");
       })
       .finally(() => setLoadingLogin(false));
   };

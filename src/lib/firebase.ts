@@ -38,6 +38,12 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
       const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {};
       const jsonHeaders = { 'Content-Type': 'application/json' };
 
+      if (url.includes('/api/auth/login')) {
+        const res = await fetchWithTimeout(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', ...body }) });
+        const data = await res.json();
+        return new Response(JSON.stringify(data), { status: data.success ? 200 : 401, headers: jsonHeaders });
+      }
+
       if (url.includes('/api/config') || url.includes('/api/settings/admission')) {
         if (method === 'GET') {
           const res = await fetchWithTimeout(`${GAS_URL}?action=getConfig`);
