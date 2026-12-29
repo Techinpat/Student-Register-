@@ -18,6 +18,7 @@ import {
   updateRegistrationStatusInFirestore, 
   deleteRegistrationFromFirestore 
 } from "../lib/firebase";
+import { DEFAULT_MOCK_REGISTRATIONS } from "../data/mockRegistrations";
 
 interface AdminViewProps {
   onNavigate: (page: string, params?: Record<string, string>) => void;
@@ -68,7 +69,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
   const [reportSubTab, setReportSubTab] = useState<"school" | "department" | "individual">("school");
   const [reportSearchQuery, setReportSearchQuery] = useState("");
   const [shareSubTab, setShareSubTab] = useState<"general" | "line" | "facebook" | "simulator" | "analytics">("general");
-  const [registrations, setRegistrations] = useState<Registration[]>([]);
+  const [registrations, setRegistrations] = useState<Registration[]>(DEFAULT_MOCK_REGISTRATIONS);
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [loadingData, setLoadingData] = useState(false);
 
