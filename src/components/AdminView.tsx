@@ -19,6 +19,7 @@ import {
   deleteRegistrationFromFirestore 
 } from "../lib/firebase";
 import { DEFAULT_MOCK_REGISTRATIONS } from "../data/mockRegistrations";
+import { formatDashboardApplicationDate } from "../lib/dashboardDate";
 
 interface AdminViewProps {
   onNavigate: (page: string, params?: Record<string, string>) => void;
@@ -2108,7 +2109,7 @@ export default function AdminView({ onNavigate, departments, customFields, onRef
                           <td className="py-2.5 font-bold font-mono text-slate-900">{item.appId}</td>
                           <td className="py-2.5 font-semibold">{item.name}</td>
                           <td className="py-2.5">{item.level} {item.dept}</td>
-                          <td className="py-2.5">{new Date(item.date).toLocaleDateString("th-TH")}</td>
+                          <td className="py-2.5">{formatDashboardApplicationDate(item)}</td>
                           <td className="py-2.5">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                               item.status === "มอบตัวแล้ว" ? "bg-emerald-100 text-emerald-800" :
